@@ -210,6 +210,7 @@ enum SignumFormat: String, Hashable, CaseIterable {
                           back: { navigation.back() }, close: { session.revoke() }, opened: activateSession))
         .ignoresSafeArea(.container, edges: .top)
         .onChange(of: batch.isFrozen) { frozen in if !frozen { scheduleSystemDocuments() } }
+        .onChange(of: status) { SignumAnnouncer.announce($0) }
         .onChange(of: navigation.section) { section in
             if section != .verify { verificationWorkspace.cancel() }
         }
@@ -218,6 +219,13 @@ enum SignumFormat: String, Hashable, CaseIterable {
         .onReceive(NotificationCenter.default.publisher(for: .signumShowSettings)) { _ in
             navigation.openSettings(blocked: interfaceLocked || batch.isFrozen)
         }
+        // Same rules as the sidebar: never while locked or approved.
+        .onReceive(NotificationCenter.default.publisher(for: .signumShowSection)) { note in
+            guard let raw = note.object as? String, let section = SignumSection(rawValue: raw),
+                  !interfaceLocked, !batch.isFrozen else { return }
+            operation = section
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .signumRefreshDevices)) { _ in discover() }
         // Same rules as the toolbar button: signing screen only, never while locked or approved.
         .onReceive(NotificationCenter.default.publisher(for: .signumAddDocuments)) { _ in
             guard (operation ?? .sign) == .sign, !interfaceLocked, !batch.isFrozen else { return }
@@ -757,7 +765,8 @@ enum SignumFormat: String, Hashable, CaseIterable {
                     let content = NSHostingView(rootView: BatchConsentView(approval: approval))
                     content.frame = NSRect(x: 0, y: 0, width: 560, height: 320)
                     alert.accessoryView = content
-                    alert.addButton(withTitle: "Conferma e prosegui"); alert.addButton(withTitle: "Annulla")
+                    alert.addButton(withTitle: "Conferma e prosegui")
+                    alert.addButton(withTitle: "Annulla").keyEquivalent = "\u{1b}" // Esc cancels
                     return alert.runModal() == .alertFirstButtonReturn && session.accepts(generation)
                 })
             guard session.accepts(generation) else { return }

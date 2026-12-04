@@ -170,6 +170,7 @@ extension SignumWindow {
                                 .foregroundStyle(.red)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("signum.pin-refusal")
+                                .onAppear { SignumAnnouncer.announce(refusal.shortDescription, important: true) }
                         }
                     }
                     if presentation.stage == .completed { Text("Sessione conclusa. Consulta gli esiti nei documenti.").font(.caption) }
@@ -219,6 +220,8 @@ extension SignumWindow {
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .tint(SignumAppearance.burgundy)
                     .accessibilityIdentifier("signum.approve-signing")
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help(batch.isApproved ? "Firma il documento corrente (⌘↩)" : "Rivedi e approva i documenti da firmare (⌘↩)")
                     .disabled(batch.isApproved ? !canAuthorizeNext : !canApproveBatch)
             }.modifier(SignumFlexibleControl())
         }.frame(maxWidth: .infinity, alignment: .leading)

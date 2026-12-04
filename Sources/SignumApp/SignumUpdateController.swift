@@ -133,7 +133,11 @@ struct SignumUpdatePreferences {
         }
         let alert = NSAlert()
         alert.messageText = title; alert.informativeText = message
-        buttons.forEach { alert.addButton(withTitle: $0) }
+        for (index, title) in buttons.enumerated() {
+            let button = alert.addButton(withTitle: title)
+            // The second button is always "later"/"cancel": Esc chooses it.
+            if index == 1 { button.keyEquivalent = "\u{1b}" }
+        }
         let index: (NSApplication.ModalResponse) -> Int = { $0.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue }
         if let target, target.attachedSheet == nil {
             alert.beginSheetModal(for: target) { completion(index($0)) }

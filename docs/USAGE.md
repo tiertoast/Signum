@@ -40,8 +40,11 @@ automatically: Signum shows the release page instead.
 
 ## Prepare a device
 
-Open the Devices area, discover the token and review its certificates. If the
-installed module is not discovered, configure its actual PKCS#11 library manually;
+Open the Devices area, discover the token and review its certificates. When no
+certificate can be used, the top of the Devices area says why in plain words (no
+reader, reader without a card, card not answering, missing or unrecognised
+software, authentication-only or expired certificate) and offers the next step.
+If the installed module is not discovered, configure its actual PKCS#11 library manually;
 do not assume one vendor-specific path applies to every installation.
 Select a certificate eligible for the requested operation. A visible certificate
 or a discovered token is not a hardware compatibility certification.
@@ -62,6 +65,22 @@ the appropriate vendor-supported recovery procedure for the exact device.
    Enter the device PIN only when requested by the signing workflow.
 5. Review the results. Existing destination files are not overwritten; uncertain
    private-operation outcomes are not retried automatically.
+
+## Keyboard and VoiceOver
+
+| Action | Keys |
+| --- | --- |
+| Add documents | ⌘O |
+| Sign / approve (the main *Firma* button) | ⌘↩ |
+| Confirm or cancel the approval dialog | ↩ / Esc |
+| Signing, Verification, Devices | ⌘1, ⌘2, ⌘3 |
+| Refresh devices | ⌘R |
+| Settings | ⌘, |
+
+In the PDF appearance editor, **Sposta il timbro** places the stamp in a corner,
+at the bottom centre or in the middle of the page. With the preview focused (Tab),
+the arrow keys move the stamp by 10 points, or 1 point with Shift, in the direction
+seen on screen. VoiceOver announces status changes and a refused PIN.
 
 For detached CAdES, keep the exact original with the `.p7s` signature. Co-signing
 adds a signer to the document content; counter-signing signs the selected signature.
