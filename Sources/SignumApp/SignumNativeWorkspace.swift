@@ -150,6 +150,9 @@ final class SignumNativeWorkspaceController: NSSplitViewController, NSToolbarDel
                 MainActor.assumeIsolated { self?.controls.opened() }
             }
             controls.opened()
+            // SwiftUI controls live in several hosting views (sidebar, document
+            // list, inspector); let AppKit chain them so Tab reaches every column.
+            window.autorecalculatesKeyViewLoop = true
             window.toolbar = nativeToolbar
             window.toolbarStyle = .unified
             window.title = "Signum"

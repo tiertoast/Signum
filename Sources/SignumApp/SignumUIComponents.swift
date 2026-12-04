@@ -5,10 +5,25 @@ import SignumCore
 extension Notification.Name {
     static let signumShowSettings = Notification.Name("Signum.ShowSettings")
     static let signumAddDocuments = Notification.Name("Signum.AddDocuments")
+    /// `object` is a `SignumSection.rawValue`.
+    static let signumShowSection = Notification.Name("Signum.ShowSection")
+    static let signumRefreshDevices = Notification.Name("Signum.RefreshDevices")
 }
 
 /// Visual vocabulary for Signum 0.7. System colors and materials remain in
 /// charge of content and legibility; Burgundy is reserved for tint and actions.
+/// Spoken status for VoiceOver users: results that appear without a focus change.
+enum SignumAnnouncer {
+    static func announce(_ text: String, important: Bool = false) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let target = NSApp?.mainWindow ?? NSApp?.keyWindow else { return }
+        NSAccessibility.post(element: target, notification: .announcementRequested, userInfo: [
+            .announcement: trimmed,
+            .priority: (important ? NSAccessibilityPriorityLevel.high : .medium).rawValue
+        ])
+    }
+}
+
 enum SignumAppearance {
     // Foreground variant only: preserve contrast on native dark control surfaces.
     static let burgundyForeground = Color(red: 220.0 / 255.0, green: 161.0 / 255.0, blue: 173.0 / 255.0)

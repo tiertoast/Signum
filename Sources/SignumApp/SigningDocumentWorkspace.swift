@@ -9,38 +9,15 @@ extension SignumWindow {
     var documentWorkspace: some View {
         VStack(spacing: 0) {
             if !batch.documents.isEmpty {
-                HStack {
-                    Text("Documenti").font(.headline)
-                    Spacer()
-                    Button(action: chooseFile) { Image(systemName: "plus") }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Aggiungi documenti")
-                        .accessibilityIdentifier("signum.add-more-documents")
-                        .help("Aggiungi altri documenti")
-                        .disabled(interfaceLocked || batch.isFrozen)
-                }.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
-                List(selection: Binding<UUID?>(get: { selectedDocument?.id }, set: { id in
-                    guard !batch.isRunning, !interaction.isSubmittingPIN else { return }
-                    showDocument(id)
-                })) {
-                    ForEach(batch.documents) { entry in
-                        HStack(spacing: 8) {
-                            Image(systemName: BatchWorkspaceSummary.symbol(entry.state))
-                            Text(entry.snapshot.originalURL.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 4)
-                            Text(BatchWorkspaceSummary.status(entry.state)).font(.caption).foregroundStyle(.secondary)
-                            SessionRemovalButton(name: entry.snapshot.originalURL.lastPathComponent,
-                                disabled: !canRemoveSessionDocuments || !batch.canRemove(entry.id)) { removeSessionDocument(entry.id) }
-                        }.accessibilityElement(children: .contain)
-                            .accessibilityAction(named: Text("Rimuovi dalla sessione")) {
-                                withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .default) {
-                                    removeSessionDocument(entry.id)
-                                }
-                            }
-                            .padding(.horizontal, 12).tag(entry.id).help(entry.snapshot.originalURL.lastPathComponent + (entry.result.isEmpty ? "" : "\n" + entry.result))
-                    }
-                }.listStyle(.plain)
-                    .frame(height: CGFloat(min(batch.documents.count, 3) * 30 + 8))
+                // Adding more documents: toolbar "+" or ⌘O; no second button here.
+                Text("Documenti").font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+                SigningDocumentList(documents: batch.documents, selectedID: selectedDocument?.id,
+                    canSelect: !batch.isRunning && !interaction.isSubmittingPIN,
+                    canRemove: { canRemoveSessionDocuments && batch.canRemove($0) },
+                    select: { showDocument($0) }, remove: { removeSessionDocument($0) })
+                    .frame(height: CGFloat(min(batch.documents.count, 3) * 28 + 10))
                     .accessibilityIdentifier("signum.document-list")
                 Divider()
                 if let entry = selectedDocument {
@@ -176,15 +153,28 @@ struct ReadOnlyDocumentPreview: View {
 struct ReadOnlyPDFView: NSViewRepresentable {
     let bytes: Data
     func makeCoordinator() -> PaperDocumentDelegate { PaperDocumentDelegate() }
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
+    func makeNSView(context: Context) -> KeyLoopPDFView {
+        let view = KeyLoopPDFView()
         view.autoScales = true; view.displayMode = .singlePageContinuous
         let document = PDFDocument(data: bytes)
         document?.delegate = context.coordinator
         view.document = document
         return view
     }
-    func updateNSView(_ view: PDFView, context: Context) { }
+    func updateNSView(_ view: KeyLoopPDFView, context: Context) { }
+}
+/// PDFView keeps Tab for its own form fields, so keyboard users would be stuck in
+/// the preview. Tab and Shift+Tab always move to the next or previous control.
+class KeyLoopPDFView: PDFView {
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == 48, // Tab, with or without Shift
+              event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
+              let window else { return super.keyDown(with: event) }
+        if event.modifierFlags.contains(.shift) { window.selectPreviousKeyView(self) }
+        else { window.selectNextKeyView(self) }
+    }
+    override func insertTab(_ sender: Any?) { window?.selectNextKeyView(self) }
+    override func insertBacktab(_ sender: Any?) { window?.selectPreviousKeyView(self) }
 }
 /// Read-only page with the stamp overlay used by the placement pane; no editing.
 struct StampedPDFView: NSViewRepresentable {

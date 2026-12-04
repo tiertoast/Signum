@@ -30,6 +30,8 @@ struct PAdESPlacementPane: View {
     @State private var isPlacing = false
     @State private var isActive = false
     @State private var initializationIssue: String?
+    /// Keyboard placement: a quick position chosen in the picker, applied by the PDF view.
+    @State private var quickPosition: (id: UUID, position: StampQuickPosition)?
     @StateObject private var renderCoordinator = PAdESRenderCoordinator()
     init(snapshot:DocumentSnapshot, previewReady:@escaping (UUID,Bool)->Void, holder:String,
          certificateDER:Data? = nil, placement:Binding<PAdESPlacement?>,
@@ -85,6 +87,15 @@ struct PAdESPlacementPane: View {
                         Stepper("Testo \(Int(configuration.fontSize)) pt",value:editing(\.fontSize),in:7...18)
                     }
                     HStack {
+                        Menu("Sposta il timbro") {
+                            ForEach(StampQuickPosition.allCases, id: \.self) { position in
+                                Button(position.title) { quickPosition = (UUID(), position) }
+                            }
+                        }.frame(width: 200)
+                        .help("Posiziona il timbro senza mouse. Con l’anteprima selezionata puoi anche usare le frecce.")
+                        Text("Frecce: sposta di 10 pt · Maiuscole+frecce: 1 pt").font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack {
                         Stepper("Larghezza \(Int(contentSize.width)) pt",value:Binding(get:{contentSize.width},set:{ value in resizeContent(width:value,height:contentSize.height) }),in:80...800,step:5)
                         Stepper("Altezza \(Int(contentSize.height)) pt",value:Binding(get:{contentSize.height},set:{ value in resizeContent(width:contentSize.width,height:value) }),in:40...500,step:5)
                     }.font(.caption)
@@ -101,6 +112,7 @@ struct PAdESPlacementPane: View {
                 }
                 if let pdfDocument {
                     AppearancePDFView(document:pdfDocument, page:configuration.pageIndex, appearance:rendered,
+                        stamp:configuration.visible ? configuration.rectangle : nil, quickPosition:quickPosition,
                         choose:{ index,point,resize in choose(index,point,resize) }, interaction: { active in
                             isPlacing = active
                             if active { previewReady(snapshot.identity.id,false) }
@@ -114,7 +126,7 @@ struct PAdESPlacementPane: View {
                         .frame(minHeight:300,maxHeight:.infinity)
                         .clipShape(RoundedRectangle(cornerRadius:6))
                 }
-                Text(configuration.visible ? "Clic/trascina per posizionare. Option+trascina per ridimensionare. L'anteprima usa le stesse risorse incorporate nel PDF finale." : "Firma invisibile: nessuna immagine, firma crittografica presente.")
+                Text(configuration.visible ? "Clic/trascina per posizionare. Option+trascina per ridimensionare. Da tastiera: “Sposta il timbro” o le frecce sull’anteprima. L'anteprima usa le stesse risorse incorporate nel PDF finale." : "Firma invisibile: nessuna immagine, firma crittografica presente.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("L'aspetto grafico non prova l'integrità. La data locale non è una marca temporale qualificata.").font(.caption).foregroundStyle(.secondary)
             }.padding(5)
@@ -257,12 +269,28 @@ struct PAdESPlacementPane: View {
     }
 }
 
+enum StampQuickPosition: CaseIterable {
+    case bottomRight, bottomLeft, bottomCentre, topRight, topLeft, centre
+    var title: String {
+        switch self {
+        case .bottomRight: return "In basso a destra"
+        case .bottomLeft: return "In basso a sinistra"
+        case .bottomCentre: return "In basso al centro"
+        case .topRight: return "In alto a destra"
+        case .topLeft: return "In alto a sinistra"
+        case .centre: return "Al centro della pagina"
+        }
+    }
+}
+
 private struct AppearancePDFView:NSViewRepresentable {
     let document:PDFDocument, page:Int, appearance:RenderedPAdESAppearance?
+    let stamp:CGRect?
+    let quickPosition:(id: UUID, position: StampQuickPosition)?
     let choose:(Int,CGPoint,Bool)->Void
     let interaction:(Bool)->Void
     let displayed:(String,String?)->Void
-    final class Coordinator { var reported: String? }
+    final class Coordinator { var reported: String?; var appliedQuickPosition: UUID? }
     func makeCoordinator()->Coordinator { Coordinator() }
     func makeNSView(context:Context)->PlacementPDFView {
         PlacementPDFView()
@@ -272,6 +300,11 @@ private struct AppearancePDFView:NSViewRepresentable {
         v.onInteraction = interaction
         v.onChoose = { p,point in choose(document.index(for:p),point,false) }
         v.onResize = { p,point in choose(document.index(for:p),point,true) }
+        v.stamp = stamp
+        if let quickPosition, context.coordinator.appliedQuickPosition != quickPosition.id {
+            context.coordinator.appliedQuickPosition = quickPosition.id
+            DispatchQueue.main.async { v.place(at: quickPosition.position) }
+        }
         v.signatureOverlay.displayed = { identity, error in
             let result = identity + "|" + (error ?? "ready")
             if context.coordinator.reported != result {
@@ -282,7 +315,7 @@ private struct AppearancePDFView:NSViewRepresentable {
         v.updatePlacementOverlay(appearance)
     }
 }
-final class PlacementPDFView: PDFView {
+final class PlacementPDFView: KeyLoopPDFView {
     let signatureOverlay = SignaturePlacementOverlay()
     @discardableResult func updatePlacementOverlay(_ value: RenderedPAdESAppearance?) -> String? {
         if signatureOverlay.superview == nil {
@@ -320,6 +353,65 @@ final class PlacementPDFView: PDFView {
     var onInteraction: ((Bool) -> Void)?
     var onResize: ((PDFPage, CGPoint) -> Void)?
     var onChoose: ((PDFPage, CGPoint) -> Void)?
+    /// The stamp rectangle in page space; nil when the signature is invisible.
+    var stamp: CGRect? { didSet { updateAccessibility() } }
+
+    override var acceptsFirstResponder: Bool { stamp != nil }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return super.resignFirstResponder() }
+
+    /// Arrow keys move the stamp as seen on screen (10 pt, or 1 pt with Shift),
+    /// whatever the page rotation; other keys keep PDFView behaviour.
+    override func keyDown(with event: NSEvent) {
+        let step: CGFloat = event.modifierFlags.contains(.shift) ? 1 : 10
+        let delta: CGVector
+        switch event.specialKey {
+        case .leftArrow?: delta = .init(dx: -step, dy: 0)
+        case .rightArrow?: delta = .init(dx: step, dy: 0)
+        case .upArrow?: delta = .init(dx: 0, dy: step)
+        case .downArrow?: delta = .init(dx: 0, dy: -step)
+        default: super.keyDown(with: event); return
+        }
+        guard !nudge(by: delta) else { return }
+        super.keyDown(with: event)
+    }
+
+    /// Moves the stamp centre by `delta` points on screen; false when there is nothing to move.
+    @discardableResult func nudge(by delta: CGVector) -> Bool {
+        guard let stamp, let page = currentPage else { return false }
+        let centre = convert(CGPoint(x: stamp.midX, y: stamp.midY), from: page)
+        let scale = max(scaleFactor, 0.01)
+        let target = convert(CGPoint(x: centre.x + delta.dx * scale, y: centre.y + delta.dy * scale), to: page)
+        onInteraction?(true); onChoose?(page, target); onInteraction?(false)
+        return true
+    }
+
+    /// Places the stamp in a corner or the centre of the page as seen on screen.
+    func place(at position: StampQuickPosition) {
+        guard let stamp, let page = currentPage else { return }
+        let pageRect = convert(page.bounds(for: displayBox), from: page)
+        let stampRect = convert(stamp, from: page)
+        let margin = 24 * max(scaleFactor, 0.01)
+        let halfW = stampRect.width / 2 + margin, halfH = stampRect.height / 2 + margin
+        let x: CGFloat, y: CGFloat
+        switch position {
+        case .bottomRight: x = pageRect.maxX - halfW; y = pageRect.minY + halfH
+        case .bottomLeft: x = pageRect.minX + halfW; y = pageRect.minY + halfH
+        case .topRight: x = pageRect.maxX - halfW; y = pageRect.maxY - halfH
+        case .topLeft: x = pageRect.minX + halfW; y = pageRect.maxY - halfH
+        case .bottomCentre: x = pageRect.midX; y = pageRect.minY + halfH
+        case .centre: x = pageRect.midX; y = pageRect.midY
+        }
+        onInteraction?(true); onChoose?(page, convert(CGPoint(x: x, y: y), to: page)); onInteraction?(false)
+    }
+
+    private func updateAccessibility() {
+        let pageNumber = currentPage.flatMap { document?.index(for: $0) }.map { $0 + 1 }
+        setAccessibilityLabel(stamp == nil ? "Anteprima del documento" :
+            "Anteprima del documento con il timbro di firma" + (pageNumber.map { ", pagina \($0)" } ?? ""))
+        setAccessibilityHelp(stamp == nil ? nil :
+            "Usa le frecce per spostare il timbro di 10 punti, con Maiuscole di 1 punto, oppure il menu Sposta il timbro.")
+    }
 
     override func mouseDown(with event: NSEvent) {
         onInteraction?(true)

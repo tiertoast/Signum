@@ -99,6 +99,14 @@ func signingApprovalMessage(holder: String, job: SigningJob) -> String {
     @objc func openLicense() { SignumAboutLinks.license.map { _ = NSWorkspace.shared.open($0) } }
     @objc func openThirdPartyNotices() { SignumAboutLinks.thirdPartyNotices.map { _ = NSWorkspace.shared.open($0) } }
     @objc func openThirdPartySources() { SignumAboutLinks.thirdPartySources.map { _ = NSWorkspace.shared.open($0) } }
+    @objc func showSection(_ sender: NSMenuItem) {
+        showMainWindow()
+        NotificationCenter.default.post(name: .signumShowSection, object: sender.representedObject)
+    }
+    @objc func refreshDevices() {
+        showMainWindow()
+        NotificationCenter.default.post(name: .signumRefreshDevices, object: nil)
+    }
     @objc func addDocuments() {
         showMainWindow()
         NotificationCenter.default.post(name: .signumAddDocuments, object: nil)
@@ -126,6 +134,7 @@ func signingApprovalMessage(holder: String, job: SigningJob) -> String {
         menu.addItem(withTitle: "Signum", action: nil, keyEquivalent: "").submenu = application
         let file = NSMenu(title: "File")
         file.addItem(withTitle: "Aggiungi documenti…", action: #selector(addDocuments), keyEquivalent: "o").target = self
+        file.addItem(withTitle: "Aggiorna dispositivi", action: #selector(refreshDevices), keyEquivalent: "r").target = self
         file.addItem(.separator())
         file.addItem(withTitle: "Chiudi finestra", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         menu.addItem(withTitle: "File", action: nil, keyEquivalent: "").submenu = file
@@ -137,6 +146,11 @@ func signingApprovalMessage(holder: String, job: SigningJob) -> String {
         }
         menu.addItem(withTitle: "Modifica", action: nil, keyEquivalent: "").submenu = edit
         let view = NSMenu(title: "Vista")
+        for (index, section) in [SignumSection.sign, .verify, .devices].enumerated() {
+            let item = view.addItem(withTitle: section.title, action: #selector(showSection(_:)), keyEquivalent: String(index + 1))
+            item.target = self; item.representedObject = section.rawValue
+        }
+        view.addItem(.separator())
         view.addItem(withTitle: "Mostra/nascondi sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s").keyEquivalentModifierMask = [.command, .control]
         let fullScreen = view.addItem(withTitle: "Attiva/disattiva schermo intero", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullScreen.keyEquivalentModifierMask = [.command, .control]
