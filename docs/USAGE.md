@@ -71,6 +71,7 @@ the appropriate vendor-supported recovery procedure for the exact device.
 | Action | Keys |
 | --- | --- |
 | Add documents | ⌘O |
+| Change or remove the selected document (document list focused) | ↑ ↓ / ⌫ |
 | Sign / approve (the main *Firma* button) | ⌘↩ |
 | Confirm or cancel the approval dialog | ↩ / Esc |
 | Signing, Verification, Devices | ⌘1, ⌘2, ⌘3 |
