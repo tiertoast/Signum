@@ -13,35 +13,11 @@ extension SignumWindow {
                 Text("Documenti").font(.headline)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
-                List(selection: Binding<UUID?>(get: { selectedDocument?.id }, set: { id in
-                    guard !batch.isRunning, !interaction.isSubmittingPIN else { return }
-                    showDocument(id)
-                })) {
-                    ForEach(batch.documents) { entry in
-                        HStack(spacing: 8) {
-                            Image(systemName: BatchWorkspaceSummary.symbol(entry.state))
-                            Text(entry.snapshot.originalURL.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 4)
-                            Text(BatchWorkspaceSummary.status(entry.state)).font(.caption).foregroundStyle(.secondary)
-                            SessionRemovalButton(name: entry.snapshot.originalURL.lastPathComponent,
-                                disabled: !canRemoveSessionDocuments || !batch.canRemove(entry.id)) { removeSessionDocument(entry.id) }
-                        }.accessibilityElement(children: .contain)
-                            .accessibilityAction(named: Text("Rimuovi dalla sessione")) {
-                                withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .default) {
-                                    removeSessionDocument(entry.id)
-                                }
-                            }
-                            .padding(.horizontal, 12).tag(entry.id).help(entry.snapshot.originalURL.lastPathComponent + (entry.result.isEmpty ? "" : "\n" + entry.result))
-                    }
-                }.listStyle(.plain)
-                    // A button inside a list row does not take Space; Delete removes the selected document.
-                    .onDeleteCommand {
-                        guard let id = selectedDocument?.id, canRemoveSessionDocuments, batch.canRemove(id) else { return }
-                        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .default) {
-                            removeSessionDocument(id)
-                        }
-                    }
-                    .frame(height: CGFloat(min(batch.documents.count, 3) * 30 + 8))
+                SigningDocumentList(documents: batch.documents, selectedID: selectedDocument?.id,
+                    canSelect: !batch.isRunning && !interaction.isSubmittingPIN,
+                    canRemove: { canRemoveSessionDocuments && batch.canRemove($0) },
+                    select: { showDocument($0) }, remove: { removeSessionDocument($0) })
+                    .frame(height: CGFloat(min(batch.documents.count, 3) * 28 + 10))
                     .accessibilityIdentifier("signum.document-list")
                 Divider()
                 if let entry = selectedDocument {
