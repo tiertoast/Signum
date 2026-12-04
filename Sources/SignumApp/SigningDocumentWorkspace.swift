@@ -176,15 +176,28 @@ struct ReadOnlyDocumentPreview: View {
 struct ReadOnlyPDFView: NSViewRepresentable {
     let bytes: Data
     func makeCoordinator() -> PaperDocumentDelegate { PaperDocumentDelegate() }
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
+    func makeNSView(context: Context) -> KeyLoopPDFView {
+        let view = KeyLoopPDFView()
         view.autoScales = true; view.displayMode = .singlePageContinuous
         let document = PDFDocument(data: bytes)
         document?.delegate = context.coordinator
         view.document = document
         return view
     }
-    func updateNSView(_ view: PDFView, context: Context) { }
+    func updateNSView(_ view: KeyLoopPDFView, context: Context) { }
+}
+/// PDFView keeps Tab for its own form fields, so keyboard users would be stuck in
+/// the preview. Tab and Shift+Tab always move to the next or previous control.
+class KeyLoopPDFView: PDFView {
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == 48, // Tab, with or without Shift
+              event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
+              let window else { return super.keyDown(with: event) }
+        if event.modifierFlags.contains(.shift) { window.selectPreviousKeyView(self) }
+        else { window.selectNextKeyView(self) }
+    }
+    override func insertTab(_ sender: Any?) { window?.selectNextKeyView(self) }
+    override func insertBacktab(_ sender: Any?) { window?.selectPreviousKeyView(self) }
 }
 /// Read-only page with the stamp overlay used by the placement pane; no editing.
 struct StampedPDFView: NSViewRepresentable {

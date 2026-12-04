@@ -315,7 +315,7 @@ private struct AppearancePDFView:NSViewRepresentable {
         v.updatePlacementOverlay(appearance)
     }
 }
-final class PlacementPDFView: PDFView {
+final class PlacementPDFView: KeyLoopPDFView {
     let signatureOverlay = SignaturePlacementOverlay()
     @discardableResult func updatePlacementOverlay(_ value: RenderedPAdESAppearance?) -> String? {
         if signatureOverlay.superview == nil {
