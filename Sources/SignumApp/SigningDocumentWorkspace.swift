@@ -9,16 +9,10 @@ extension SignumWindow {
     var documentWorkspace: some View {
         VStack(spacing: 0) {
             if !batch.documents.isEmpty {
-                HStack {
-                    Text("Documenti").font(.headline)
-                    Spacer()
-                    Button(action: chooseFile) { Image(systemName: "plus") }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Aggiungi documenti")
-                        .accessibilityIdentifier("signum.add-more-documents")
-                        .help("Aggiungi altri documenti")
-                        .disabled(interfaceLocked || batch.isFrozen)
-                }.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+                // Adding more documents: toolbar "+" or ⌘O; no second button here.
+                Text("Documenti").font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
                 List(selection: Binding<UUID?>(get: { selectedDocument?.id }, set: { id in
                     guard !batch.isRunning, !interaction.isSubmittingPIN else { return }
                     showDocument(id)
@@ -40,6 +34,13 @@ extension SignumWindow {
                             .padding(.horizontal, 12).tag(entry.id).help(entry.snapshot.originalURL.lastPathComponent + (entry.result.isEmpty ? "" : "\n" + entry.result))
                     }
                 }.listStyle(.plain)
+                    // A button inside a list row does not take Space; Delete removes the selected document.
+                    .onDeleteCommand {
+                        guard let id = selectedDocument?.id, canRemoveSessionDocuments, batch.canRemove(id) else { return }
+                        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .default) {
+                            removeSessionDocument(id)
+                        }
+                    }
                     .frame(height: CGFloat(min(batch.documents.count, 3) * 30 + 8))
                     .accessibilityIdentifier("signum.document-list")
                 Divider()
